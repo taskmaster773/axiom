@@ -1,0 +1,1890 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  /* The highlight colour is the user's: Settings writes --accent, and
+   * theme.js derives from it the darker --accent-solid that every filled
+   * control uses so white text on top of it is always readable. */
+  --mac-accent: var(--accent-solid, var(--accent, #3e8fb0));
+  --mac-on-accent: var(--on-accent, #ffffff);
+  --menubar-h: 30px;
+  --dock-h: 78px;
+  --dock-radius: 18px;
+  --dock-pad: 7px;
+  --mac-panel: rgba(27, 27, 33, var(--glass-alpha));
+  --mac-panel-line: rgba(255, 255, 255, calc(var(--glass-line) + 0.04));
+  /* Menus, Spotlight and the calendar are always vibrant, whatever the
+   * transparency slider says: they are small, short-lived, and a solid sheet
+   * is the one thing that stops them reading as macOS. */
+  --mac-vibrant: #1b1b21;
+  --mac-vibrant-line: rgba(255, 255, 255, 0.14);
+  --mac-vibrant-filter: none;
+  --win-radius: 14px;
+  --win-header-h: 40px;
+
+  /* Everything below is written by desktop-prefs.js from the user's
+   * settings; the values here are only what shows before it runs. */
+  --wp-blur: 0px;
+  --wp-dim: 0.15;
+  --wp-sat: 100%;
+  --icon-scale: 1;
+  --dock-scale: 0.9;
+  --glass-blur: 16px;
+  --glass-sat: 132%;
+  /* Transparency 0%: solid panels. Raising it in Settings thins these out
+   * and turns the blur on at the same time. */
+  --glass-alpha: 1;
+  --glass-line: 0.148;
+  /* The clock renders literal text (font-scramble.js skips it), so its
+   * default face is the un-shifted one. */
+  --clock-font: "Roboto Plain", "Roboto", sans-serif;
+}
+
+/* One knob turns every frosted surface in the shell from clear to opaque.
+ * Gated on body.glass (transparency > 0): at 0 the filter would be a no-op
+ * blur, and even a no-op backdrop-filter costs a compositor backdrop pass per
+ * panel and window, so we drop the property entirely when it earns nothing. */
+body.glass .winbox {
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+
+/* The bar, the dock and the transient sheets are frosted unconditionally.
+ * Each is a small strip of screen, so the backdrop pass is cheap, and a menu
+ * bar you cannot see the wallpaper through is the most un-Mac thing there is. */
+#menubar,
+.mb-menu,
+.flyout,
+#taskbar {
+  backdrop-filter: var(--mac-vibrant-filter);
+  -webkit-backdrop-filter: var(--mac-vibrant-filter);
+}
+
+/* Optional: let the theme accent bleed through the glass. */
+body.glass-tint #menubar,
+body.glass-tint #taskbar,
+body.glass-tint .flyout,
+body.glass-tint .mb-menu {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--mac-accent) 20%, transparent),
+    color-mix(in srgb, var(--mac-accent) 8%, transparent)
+  );
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg, linear-gradient(to bottom, #000000, rgb(14, 14, 14)));
+  background-attachment: fixed;
+  color: white;
+  font-family: "Roboto", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------- wallpaper layer */
+
+/*
+ * The picture is its own layer rather than a background on #desktop, because
+ * a live wallpaper needs two <video> elements to crossfade between and a
+ * scrim to dim. #desktop keeps the icons and stays transparent on top of it.
+ */
+#wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: #05050a;
+  --wp-shift-x: 0px;
+  --wp-shift-y: 0px;
+}
+
+#wp-still,
+.wp-video {
+  position: absolute;
+  /* Blur samples from outside the viewport, so the layer is oversized —
+   * otherwise a blurred wallpaper feathers away at the screen edges. */
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+}
+
+/* Only carry the filter when the user has actually asked for blur or a
+ * saturation change: see the wp-filtered flag in desktop-prefs.js. */
+body.wp-filtered #wp-still,
+body.wp-filtered .wp-video {
+  filter: blur(var(--wp-blur)) saturate(var(--wp-sat));
+}
+
+#wp-still {
+  background: center / cover no-repeat var(--wallpaper);
+  transition: opacity 0.6s ease, filter 0.25s ease;
+}
+
+.wp-video {
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease, filter 0.25s ease;
+}
+
+.wp-video.on {
+  opacity: 1;
+}
+
+/* Live mode fades the still picture out rather than removing it: it is the
+ * thing on screen for the moment a clip takes to hand over its first frame. */
+body.wp-live #wp-still {
+  opacity: 0;
+}
+
+/* A few pixels of pointer-tracked drift. The layer is already oversized, so
+ * there is real picture to slide into view. */
+#wallpaper-layer.parallax #wp-still,
+#wallpaper-layer.parallax .wp-video {
+  transform: translate3d(var(--wp-shift-x), var(--wp-shift-y), 0) scale(1.04);
+  transition:
+    transform 0.5s cubic-bezier(0.22, 0.8, 0.3, 1),
+    opacity 0.7s ease,
+    filter 0.25s ease;
+}
+
+#wp-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(0, 0, 0, var(--wp-dim));
+  transition: background 0.25s ease;
+}
+
+/* The vignette is what makes menu-bar and dock text legible over a bright
+ * clip without dimming the middle of the picture. */
+body.wp-vignette #wp-scrim {
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent 18%, transparent 76%, rgba(0, 0, 0, 0.5)),
+    radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.42) 100%),
+    rgba(0, 0, 0, var(--wp-dim));
+}
+
+#desktop {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: transparent;
+}
+
+/* --------------------------------------------------------------- menu bar */
+
+#menubar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--menubar-h);
+  z-index: 9998;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 0 10px;
+  background: rgba(24, 23, 29, 0.5);
+  box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  user-select: none;
+}
+
+.mb-left,
+.mb-right {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+}
+
+.mb-item,
+.mb-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 3px 0;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.25);
+  line-height: 1;
+  cursor: default;
+  transition: background 0.1s ease;
+}
+
+.mb-item.mb-app {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.mb-logo {
+  padding: 0 10px;
+}
+
+.mb-logo svg {
+  display: block;
+  width: 16px;
+  height: 15px;
+  color: rgba(255, 255, 255, 0.95);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+/* macOS lights the title of the menu you are in with a soft white pill, not
+ * the accent: the accent belongs to the item under the pointer. */
+.mb-item.active,
+.mb-status.active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.mb-status {
+  padding: 0 7px;
+  cursor: pointer;
+}
+
+.mb-status .material-symbols-outlined {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.95);
+  font-variation-settings: "FILL" 1;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  transform: none !important;
+  cursor: pointer !important;
+}
+
+/* The menu-bar clock is one horizontal line, the way macOS writes it. */
+.tray-time {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.95);
+  white-space: nowrap;
+}
+
+#tray-date {
+  color: inherit;
+}
+
+/* --------------------------------------------------------- menu-bar menus */
+
+.mb-menu {
+  position: fixed;
+  top: calc(var(--menubar-h) + 1px);
+  z-index: 10001;
+  min-width: 228px;
+  padding: 5px;
+  background: var(--mac-vibrant);
+  border-radius: 10px;
+  /* Two hairlines, the way AppKit draws a dark menu: a light one just inside
+   * the edge and a dark one just outside it, so the sheet separates from a
+   * dark window and a bright wallpaper alike. */
+  box-shadow:
+    inset 0 0 0 0.5px var(--mac-vibrant-line),
+    0 0 0 0.5px rgba(0, 0, 0, 0.6),
+    0 14px 40px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  /* A Mac menu appears at once and fades on the way out. */
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0.2s;
+}
+
+.mb-menu.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+
+.mb-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  width: 100%;
+  height: 22px;
+  padding: 0 10px 0 12px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.mb-menu-item:hover {
+  background: var(--mac-accent);
+  color: var(--mac-on-accent);
+}
+
+.mb-menu-item.disabled {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.mb-menu-item.disabled:hover {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.mb-menu-key {
+  /* Un-scrambled face: these are symbols, not shifted text. */
+  font-family: "Roboto Plain", "Roboto", sans-serif;
+  font-size: 12.5px;
+  letter-spacing: 1.5px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.mb-menu-item:hover .mb-menu-key {
+  color: color-mix(in srgb, var(--mac-on-accent) 75%, transparent);
+}
+
+.mb-menu-sep {
+  height: 1px;
+  margin: 5px 10px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------------------------------------------------------- desktop icons */
+
+#desktop-icons {
+  position: absolute;
+  inset: calc(var(--menubar-h) + 6px) 8px calc(var(--dock-h) + 8px) 8px;
+  display: grid;
+  /* Columns fill top to bottom, then wrap to the right, as a desktop does. */
+  grid-template-rows: repeat(auto-fill, 96px);
+  grid-auto-flow: column;
+  grid-auto-columns: 92px;
+  justify-content: start;
+  align-content: start;
+  gap: 2px;
+  overflow: hidden;
+}
+
+/* An empty desktop must not swallow clicks meant for the wallpaper. */
+#desktop-icons.empty {
+  pointer-events: none;
+}
+
+.desktop-icon {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease;
+}
+
+/* Finder draws no hover state on the desktop. Selection is two pieces: a
+ * dark rounded plate behind the picture and the accent chip behind the name,
+ * never a box around the whole cell. */
+.desktop-icon.selected .desktop-icon-art {
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 4px rgba(0, 0, 0, 0.3),
+    0 0 0 4.5px rgba(255, 255, 255, 0.22);
+}
+
+.desktop-icon.selected .desktop-icon-label {
+  background: var(--mac-accent);
+  border-radius: 4px;
+  color: var(--mac-on-accent);
+  text-shadow: none;
+}
+
+.desktop-icon.cut {
+  opacity: 0.45;
+}
+
+.desktop-icon.dragging {
+  opacity: 0.35;
+}
+
+/* Drop indicators for drag-to-reorder */
+.desktop-icon.drop-reorder-before::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--mac-accent);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.desktop-icon.drop-reorder-after::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--mac-accent);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.desktop-icon.drop-target {
+  background: color-mix(in srgb, var(--mac-accent) 32%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mac-accent) 70%, transparent);
+}
+
+.desktop-icon-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  color: var(--accent, rgba(255, 255, 255, 0.82));
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45));
+}
+
+.desktop-icon-art .material-symbols-outlined {
+  font-size: 42px;
+  font-variation-settings: "FILL" 1;
+  color: inherit;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  transform: none !important;
+  cursor: pointer !important;
+}
+
+.desktop-icon-art img {
+  width: 46px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.desktop-icon-label {
+  max-width: 100%;
+  padding: 1px 5px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+/* -------------------------------------------------------------- app icons */
+
+/* One neutral icon treatment across the dock, desktop and search.
+ * The theme accent identifies selection and focus, rather than app identity. */
+[data-app] {
+  --app-bg: #2b2d31;
+  --app-fg: #e8eaed;
+}
+
+.app-squircle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--app-bg);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.18);
+  color: var(--app-fg);
+  overflow: hidden;
+}
+
+.app-squircle .material-symbols-outlined {
+  color: var(--app-fg) !important;
+  font-variation-settings: "FILL" 0, "wght" 400;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+}
+
+/* Keep the Home glyph at the same optical size as the other apps. */
+[data-app="start"] .app-squircle .material-symbols-outlined,
+.app-squircle[data-app="start"] .material-symbols-outlined {
+  scale: 1;
+  text-shadow: none;
+}
+
+.app-squircle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Desktop shortcuts to built-in apps get the squircle in place of the bare
+ * accent-coloured glyph. */
+.desktop-icon[data-app] .desktop-icon-art {
+  width: calc(50px * var(--icon-scale));
+  height: calc(50px * var(--icon-scale));
+  margin: calc(-2px * var(--icon-scale)) 0;
+}
+
+.desktop-icon[data-app] .desktop-icon-art .material-symbols-outlined {
+  font-size: calc(30px * var(--icon-scale));
+}
+
+/* An app icon keeps its colour when selected; it just dims, as Finder's do. */
+.desktop-icon[data-app].selected .desktop-icon-art {
+  border-radius: 12px;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.28)),
+    var(--app-bg);
+}
+
+/* ---------------------------------------------------------------- the dock */
+
+#taskbar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  /* A little extra underneath for the running dots to sit in. */
+  padding: var(--dock-pad) var(--dock-pad) calc(var(--dock-pad) + 3px);
+  border-radius: var(--dock-radius);
+  background: rgba(32, 30, 38, 0.58);
+  border: none;
+  /* Same two-hairline edge as a menu: light inside, dark outside. */
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 0 0 0.5px rgba(0, 0, 0, 0.35),
+    0 10px 36px rgba(0, 0, 0, 0.3);
+}
+
+.dock-items {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  /* Icons lift out of the tray on hover; nothing here may clip them. */
+  overflow: visible;
+}
+
+/*
+ * --mag and --dock-x are rewritten on every animation frame the pointer is
+ * over the dock. Registering them keeps that cheap in two ways: inherits:false
+ * stops each write from invalidating the style of everything below the element
+ * (a tile's icon, the whole dock), and a typed value skips re-parsing the
+ * declaration on each change.
+ */
+@property --mag {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --dock-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* The moving highlight. The blob is oversized and soft, and the wrapper is
+ * what rounds it off to the tray — #taskbar itself cannot clip, because the
+ * tiles have to be free to lift out of it. */
+.dock-specular {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dock-specular > span {
+  position: absolute;
+  bottom: -60px;
+  left: -140px;
+  width: 280px;
+  height: 170px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.1),
+    transparent 72%
+  );
+  opacity: 0;
+  /* Transform-only, so following the pointer is a composite, not a repaint of
+   * the frosted tray behind it. */
+  transform: translate3d(var(--dock-x, 0px), 0, 0);
+  transition: opacity 0.22s ease;
+}
+
+#taskbar:hover .dock-specular > span {
+  opacity: 1;
+  will-change: transform;
+}
+
+/* Pinned apps on the left, apps that are only running on the right. */
+.dock-sep {
+  flex: none;
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 5px;
+  background: rgba(255, 255, 255, 0.26);
+}
+
+/* Dock tiles share a restrained neutral surface. */
+.taskbar-btn {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  user-select: none;
+  transform-origin: bottom center;
+  /* Short, because --mag is rewritten on every pointer move: a long curve
+   * here would trail the cursor instead of following it. */
+  transition: transform 0.09s ease-out;
+}
+
+/*
+ * Magnification is computed in desktop-fx.js from the pointer's distance to
+ * each tile's LAYOUT position, and arrives here as --mag.
+ *
+ * It used to be a :hover rule, which fed back on itself: growing the tile
+ * moved its edge past the pointer, the hover dropped, it shrank back under
+ * the pointer, and the dock sat there flickering. Layout positions do not
+ * move when a transform does, so the loop cannot start.
+ */
+.taskbar-btn {
+  --mag: 0;
+  transform: translateY(calc(-8px * var(--mag))) scale(calc(1 + 0.24 * var(--mag)));
+}
+
+/* Pressing an icon darkens it, the only feedback the Dock gives a click. */
+.taskbar-btn:active .app-squircle {
+  filter: brightness(0.7);
+}
+
+.taskbar-btn .app-squircle {
+  --app-fg: #ededee;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.09), 0 2px 3px rgba(0,0,0,.12);
+}
+
+.taskbar-btn .dock-icon { width:29px; height:29px; color:var(--app-fg); transition:transform var(--motion-fast); }
+.taskbar-btn:active .dock-icon { transform:scale(.94); }
+
+.taskbar-btn .app-squircle img {
+  filter: grayscale(1);
+}
+
+.taskbar-btn .material-symbols-outlined {
+  font-size: 26px;
+  line-height: 1;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  cursor: default !important;
+  transform: none !important;
+  background-color: transparent !important;
+}
+
+/* A launch bounces the icon, the way the Dock says "starting". It runs on the
+ * standalone `translate` property so it stacks on top of the magnification
+ * transform instead of replacing it. */
+.taskbar-btn.bounce {
+  animation: dock-bounce 0.9s cubic-bezier(0.3, 0, 0.4, 1);
+}
+
+@keyframes dock-bounce {
+  0%   { translate: 0 0; }
+  18%  { translate: 0 -22px; }
+  36%  { translate: 0 0; }
+  52%  { translate: 0 -12px; }
+  68%  { translate: 0 0; }
+  82%  { translate: 0 -4px; }
+  100% { translate: 0 0; }
+}
+
+/* A running app the user did not pin slides into the dock rather than
+ * popping in. */
+.taskbar-btn.transient {
+  animation: dock-arrive 0.32s cubic-bezier(0.2, 0.9, 0.24, 1.02);
+}
+
+.taskbar-btn.transient.bounce {
+  animation:
+    dock-arrive 0.32s cubic-bezier(0.2, 0.9, 0.24, 1.02),
+    dock-bounce 0.9s cubic-bezier(0.3, 0, 0.4, 1) 0.2s;
+}
+
+@keyframes dock-arrive {
+  from { opacity: 0; scale: 0.4; }
+  to   { opacity: 1; scale: 1; }
+}
+
+.taskbar-btn.leaving {
+  pointer-events: none;
+  animation: dock-leave 0.24s ease forwards;
+}
+
+@keyframes dock-leave {
+  to { opacity: 0; scale: 0.4; }
+}
+
+/* Dock tooltip. Rendered in the UNSCRAMBLED face: CSS attr() text never passes
+ * through font-scramble.js, so the scrambled Roboto would garble it. */
+.taskbar-btn::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(40, 40, 44, 0.86);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.92);
+  font-family: "Roboto Plain", "Roboto", sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  /* Hidden rather than merely transparent: an always-present, always-blurred
+   * tooltip on every tile is seven backdrop-filter layers the compositor has
+   * to keep alive for something nobody is looking at. The blur is switched on
+   * with the tooltip. */
+  visibility: hidden;
+  transition: opacity 0.1s ease, visibility 0s linear 0.1s;
+}
+
+.taskbar-btn:hover::after {
+  opacity: 1;
+  visibility: visible;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition-delay: 0s;
+}
+
+/* Running indicator: one small dot under the icon, nothing more. */
+.taskbar-btn .indicator {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.taskbar-btn.open .indicator {
+  opacity: 1;
+}
+
+/* ----------------------------------------------------------------- windows */
+
+.winbox {
+  background: color-mix(in srgb, var(--surface) calc(var(--glass-alpha) * 100%), transparent) !important;
+  border: none !important;
+  border-radius: var(--win-radius) !important;
+  /* Dark outer hairline; the light inner one is ::after below, since an
+   * inset shadow here would be painted under the header and the body. */
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.75),
+    0 22px 70px 4px rgba(0, 0, 0, 0.5),
+    0 8px 20px rgba(0, 0, 0, 0.3) !important;
+  overflow: hidden !important;
+}
+
+.winbox::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+
+.winbox .wb-header {
+  display: flex !important;
+  align-items: center !important;
+  height: var(--win-header-h) !important;
+  line-height: var(--win-header-h) !important;
+  background: rgba(255, 255, 255, 0.055) !important;
+  border-radius: var(--win-radius) var(--win-radius) 0 0 !important;
+  /* The title bar ends in a dark line, as a Mac title bar does in dark mode. */
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.42) !important;
+}
+
+.winbox .wb-body {
+  top: var(--win-header-h) !important;
+}
+
+.winbox.no-header .wb-body {
+  top: 0 !important;
+}
+
+.winbox.max,
+.winbox.max .wb-header,
+.winbox.max::after {
+  border-radius: 0 !important;
+}
+
+/*
+ * A chromeless window has no title bar at all — it draws its own cluster over
+ * its content. The rule above forces every header to `display: flex`, which
+ * was resurrecting the one WinBox had already taken away: its title and its
+ * controls sat underneath the page's own toolbar, and the two clusters landed
+ * on the exact same pixels.
+ */
+.winbox.no-header .wb-header {
+  display: none !important;
+}
+
+/* Neutral window controls keep their glyphs visible at rest. */
+.winbox .wb-control {
+  order: 0 !important;
+  float: none !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 100% !important;
+  max-width: none !important;
+  padding: 0 0 0 13px !important;
+}
+
+.winbox .wb-control *,
+.wb-cc-btn {
+  display: block !important;
+  width: 14px !important;
+  min-width: 14px !important;
+  height: 14px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none;
+  border-radius: 50% !important;
+  background-image: none !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: 8px 8px !important;
+  opacity: 1 !important;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  cursor: default !important;
+  transition: filter 0.12s ease;
+}
+
+.winbox .wb-close,
+.wb-cc-close { order: 1 !important; background-color: rgba(255, 255, 255, 0.08) !important; }
+.winbox .wb-min,
+.wb-cc-min   { order: 2 !important; background-color: rgba(255, 255, 255, 0.08) !important; }
+.winbox .wb-max,
+.wb-cc-max   { order: 3 !important; background-color: rgba(255, 255, 255, 0.08) !important; }
+.winbox .wb-full  { display: none !important; }
+
+.winbox .wb-control .wb-close,
+.wb-custom-controls .wb-cc-close {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1.6 1.6l4.8 4.8M6.4 1.6l-4.8 4.8' stroke='%23dfe3e8' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") !important;
+}
+
+.winbox .wb-control .wb-min,
+.wb-custom-controls .wb-cc-min {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M1.2 4h5.6' stroke='%23dfe3e8' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") !important;
+}
+
+.winbox .wb-control .wb-max,
+.wb-custom-controls .wb-cc-max {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M2.5 1.3h4.2v4.2zM5.5 6.7H1.3V2.5z' fill='%23dfe3e8'/%3E%3C/svg%3E") !important;
+}
+
+.winbox .wb-control *:active,
+.wb-cc-btn:active {
+  filter: brightness(0.75);
+}
+
+.winbox .wb-drag {
+  order: 1 !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  /* Mirror the light cluster so the title lands on the window's centre. */
+  padding: 0 105px 0 0 !important;
+  min-width: 0;
+}
+
+.winbox .wb-title {
+  font-family: "Roboto", sans-serif !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  font-size: 13px !important;
+  color: rgba(255, 255, 255, 0.86) !important;
+  text-align: center !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.winbox .wb-body {
+  background: transparent !important;
+}
+
+.winbox .wb-body iframe {
+  border: none !important;
+}
+
+.winbox .wb-icon {
+  display: none !important;
+}
+
+/* Chromeless windows draw their own cluster at the top right, Windows-style.
+ * The browser reserves 96px at the right of its tab strip for exactly this,
+ * and sits its tabs at the height that centres them on these. */
+.wb-custom-controls {
+  position: absolute;
+  top: 14px;
+  right: 10px;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+}
+
+/* WinBox disables pointer input on non-body children when maximized.
+ * This cluster is the Browser window's actual minimize/restore/close UI. */
+.winbox.max > .wb-custom-controls {
+  pointer-events: auto !important;
+}
+
+.wb-custom-controls .wb-cc-min   { order: 1 !important; }
+.wb-custom-controls .wb-cc-max   { order: 2 !important; }
+.wb-custom-controls .wb-cc-close { order: 3 !important; }
+
+/*
+ * Settings ▸ Desktop ▸ Window Controls. Left is the Mac cluster
+ * — close, minimize, maximize — at the start of the title bar; right is the
+ * Windows one — minimize, maximize, close — at the end. desktop-prefs.js sets
+ * the body class; chromeless windows follow it too, and tabs.css moves the
+ * browser's reserved gap to match.
+ */
+body.win-controls-right .winbox .wb-control {
+  order: 2 !important;
+  padding: 0 13px 0 0 !important;
+}
+body.win-controls-right .winbox .wb-drag  { padding: 0 0 0 105px !important; }
+body.win-controls-right .winbox .wb-min   { order: 1 !important; }
+body.win-controls-right .winbox .wb-max   { order: 2 !important; }
+body.win-controls-right .winbox .wb-close { order: 3 !important; }
+
+body:not(.win-controls-right) .wb-custom-controls {
+  right: auto;
+  left: 10px;
+}
+body:not(.win-controls-right) .wb-custom-controls .wb-cc-close { order: 1 !important; }
+body:not(.win-controls-right) .wb-custom-controls .wb-cc-min   { order: 2 !important; }
+body:not(.win-controls-right) .wb-custom-controls .wb-cc-max   { order: 3 !important; }
+
+.window-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+/* --------------------------------------------------- minimize to the dock */
+
+/*
+ * windows.js shrinks a minimized window into its dock icon itself, so the
+ * window has to stay painted, at full size, for the length of that motion.
+ * WinBox's own minimized state collapses it into a title-bar stub and hides
+ * the content, which is exactly the frame the animation must not start from.
+ */
+.winbox.min .wb-body > .window-frame {
+  display: block !important;
+}
+
+.winbox.min .wb-min {
+  display: block !important;
+}
+
+.winbox.stowed {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* --------------------------------------------------------- floating panels */
+
+.flyout {
+  position: fixed;
+  z-index: 10000;
+  background: var(--mac-vibrant);
+  border: none;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 0 0 0.5px var(--mac-vibrant-line),
+    0 0 0 0.5px rgba(0, 0, 0, 0.6),
+    0 24px 70px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 0.8, 0.3, 1),
+    visibility 0.18s;
+}
+
+.flyout.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* -------------------------------------------------------- spotlight panel */
+
+#search-flyout {
+  top: 18vh;
+  left: 50%;
+  width: min(680px, calc(100vw - 40px));
+  max-height: min(620px, 74vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  transform: translate(-50%, -8px) scale(0.97);
+}
+
+#search-flyout.open {
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* The Spotlight field: one tall row across the top of the panel. */
+.taskbar-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 18px;
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  cursor: text;
+}
+
+.taskbar-search .material-symbols-outlined {
+  flex: none;
+  font-size: 22px;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 0 !important;
+  background: none !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  cursor: text !important;
+}
+
+#sf-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #fff;
+  /* Un-scrambled 'Roboto Plain' — inputs are skipped by font-scramble.js,
+   * so their literal text must render through the un-shifted font. */
+  font-family: "Roboto Plain", "Roboto", sans-serif;
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: 0.2px;
+}
+
+#sf-input::placeholder {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.sf-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px 12px;
+}
+
+.sf-group {
+  padding: 12px 10px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+/* ---------------------------------------------------------- pinned tiles */
+
+.sf-pinned {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  padding: 4px 0 8px;
+}
+
+.sf-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 6px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.sf-tile:hover,
+.sf-tile.active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sf-tile .app-squircle {
+  width: 44px;
+  height: 44px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.sf-tile .material-symbols-outlined {
+  font-size: 26px;
+  padding: 0 !important;
+  background: none !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  cursor: pointer !important;
+}
+
+.sf-tile-name {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .sf-pinned {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.sf-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+/* Spotlight highlights the keyboard row in the system accent. */
+.sf-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sf-item.active {
+  background: var(--mac-accent);
+}
+
+.sf-item.active .sf-item-name {
+  color: var(--mac-on-accent);
+}
+
+.sf-item.active .sf-item-sub {
+  color: color-mix(in srgb, var(--mac-on-accent) 72%, transparent);
+}
+
+.sf-item-art.app-squircle {
+  background: var(--app-bg);
+}
+
+.sf-item-art.app-squircle .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.sf-item-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.sf-item-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sf-item-art .material-symbols-outlined {
+  font-size: 18px;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 0 !important;
+  background: none !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  cursor: pointer !important;
+}
+
+.sf-item-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.sf-item-name {
+  font-size: 13px;
+  font-weight: 400;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-item-sub {
+  font-size: 11px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* --------------------------------------- notification centre / calendar */
+
+#calendar-flyout {
+  top: calc(var(--menubar-h) + 6px);
+  right: 8px;
+  width: 320px;
+  padding: 16px;
+  border-radius: 22px;
+  transform: translateX(20px);
+}
+
+#calendar-flyout.open {
+  transform: translateX(0);
+}
+
+.cal-head {
+  padding-bottom: 12px;
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.12);
+}
+
+.cal-now-time {
+  font-size: 32px;
+  font-weight: 300;
+  letter-spacing: -0.5px;
+  color: #fff;
+}
+
+.cal-now-date {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 2px 8px;
+}
+
+.cal-month {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.cal-nav-btns {
+  display: flex;
+  gap: 2px;
+}
+
+.cal-nav-btns button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cal-nav-btns button:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.cal-nav-btns .material-symbols-outlined {
+  font-size: 18px;
+  padding: 0 !important;
+  background: none !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  cursor: pointer !important;
+}
+
+.cal-dow,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.cal-dow span {
+  padding: 4px 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.cal-day {
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cal-day:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.cal-day.other-month {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.cal-day.selected {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+
+/* Calendar red, the way the macOS date badge is drawn. */
+.cal-day.today {
+  background: var(--mac-accent);
+  color: var(--mac-on-accent);
+  font-weight: 600;
+}
+
+.cal-day.today:hover {
+  background: var(--mac-accent);
+  color: var(--mac-on-accent);
+  filter: brightness(1.1);
+}
+
+/* ------------------------------------------------------------- scrollbars */
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.45);
+  background-clip: content-box;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+/* =========================================================================
+ * Personalisation
+ *
+ * Everything below is driven by the switches in Settings > Desktop, through
+ * the custom properties and body classes desktop-prefs.js writes. The rules
+ * live at the end of the file so they override the defaults above without
+ * having to out-specify them.
+ * ====================================================================== */
+
+/* ------------------------------------------------- menu bar: live control */
+
+/* The wallpaper control sits in the bar next to Wi-Fi: the clip's name, a
+ * play/pause on click of the icon, and a menu for everything else. */
+.mb-wallpaper {
+  gap: 6px;
+  max-width: 220px;
+}
+
+.mb-wp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+/* A wallpaper that is actually moving says so with a slow pulse. */
+body.wp-live .mb-wp-icon {
+  animation: wp-breathe 3.2s ease-in-out infinite;
+}
+
+body.wp-paused .mb-wp-icon,
+body:not(.wp-live) .mb-wp-icon {
+  animation: none;
+  opacity: 0.55;
+}
+
+@keyframes wp-breathe {
+  0%, 100% { opacity: 0.7; }
+  50%      { opacity: 1; }
+}
+
+/* Nothing to control when the wallpaper is a still picture. */
+body:not(.wp-live) .mb-wallpaper,
+body.hide-bar-wallpaper .mb-wallpaper {
+  display: none;
+}
+
+/* ------------------------------------------------------ auto-hiding chrome */
+
+#menubar {
+  transition:
+    transform 0.26s cubic-bezier(0.22, 0.8, 0.3, 1),
+    opacity 0.2s ease;
+}
+
+body.bar-autohide #menubar,
+/* A maximized window takes the menu bar's strip as well; the bar slides up
+ * out of the way and returns when the pointer reaches the top edge. */
+body.windows-maximized #menubar {
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+body.bar-autohide.reveal-bar #menubar,
+body.bar-autohide.hold-bar #menubar,
+body.windows-maximized.reveal-bar #menubar,
+body.windows-maximized.hold-bar #menubar {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+#taskbar {
+  transition:
+    transform 0.3s cubic-bezier(0.22, 0.8, 0.3, 1),
+    opacity 0.22s ease;
+}
+
+body.dock-autohide #taskbar,
+/* A maximized window claims the dock's strip of height too, so the dock
+ * folds away while one is up — and, like auto-hide, comes back on hover. */
+body.windows-maximized #taskbar {
+  /* Past the bottom edge, and a touch further so the shadow clears too. */
+  transform: translateX(-50%) translateY(calc(100% + 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.dock-autohide.reveal-dock #taskbar,
+body.windows-maximized.reveal-dock #taskbar {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* --------------------------------------------------------- desktop icons */
+
+#desktop-icons {
+  grid-template-rows: repeat(auto-fill, calc(96px * var(--icon-scale)));
+  grid-auto-columns: calc(92px * var(--icon-scale));
+  transition: opacity 0.28s ease;
+}
+
+.desktop-icon-art {
+  height: calc(46px * var(--icon-scale));
+}
+
+.desktop-icon-art .material-symbols-outlined {
+  font-size: calc(42px * var(--icon-scale));
+}
+
+.desktop-icon-art img {
+  width: calc(46px * var(--icon-scale));
+  height: calc(46px * var(--icon-scale));
+}
+
+.desktop-icon-label {
+  font-size: calc(12px * clamp(0.85, var(--icon-scale), 1.3));
+}
+
+/* Hiding the icons is what buys the wallpaper the screen back, so it fades
+ * rather than snapping, and stops taking clicks on the way out. */
+body.hide-icons #desktop-icons {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ dock */
+
+.taskbar-btn {
+  width: calc(50px * var(--dock-scale));
+  height: calc(50px * var(--dock-scale));
+}
+
+.taskbar-btn .material-symbols-outlined {
+  font-size: calc(26px * var(--dock-scale));
+}
+
+/* Magnification off: the dock still answers the pointer, it just does not
+ * throw the icon halfway up the screen. The pointer distance is still what
+ * drives it, so this cannot flicker either. */
+body:not(.dock-magnify) .taskbar-btn {
+  transform: translateY(calc(-3px * var(--mag))) scale(calc(1 + 0.06 * var(--mag)));
+}
+
+/* --------------------------------------------------------- desktop clock */
+
+/*
+ * The wallpaper clock. It is deliberately not interactive: it sits under the
+ * icons, takes no clicks, and exists to be looked at.
+ */
+#desktop-clock {
+  position: absolute;
+  top: calc(var(--menubar-h) + 6vh);
+  z-index: -1;
+  font-family: var(--clock-font, "Roboto Plain", "Roboto", sans-serif);
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  user-select: none;
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
+  animation: dc-in 0.5s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+/* Opacity only: the centred position is itself a transform, and animating
+ * that property here would drop the centring for the length of the fade. */
+@keyframes dc-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+body[data-clock-widget="small"] #desktop-clock,
+body[data-clock-widget="large"] #desktop-clock {
+  display: flex;
+}
+
+body[data-clock-pos="left"] #desktop-clock {
+  left: 5vw;
+  align-items: flex-start;
+  text-align: left;
+}
+
+body[data-clock-pos="center"] #desktop-clock {
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  text-align: center;
+}
+
+/*
+ * Where the clock sits down the screen. 'middle' is the default: a clock
+ * pinned under the menu bar reads as chrome, one in the middle of the
+ * wallpaper reads as the thing the desktop is for.
+ */
+body[data-clock-align="middle"] #desktop-clock {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+body[data-clock-align="middle"][data-clock-pos="center"] #desktop-clock {
+  transform: translate(-50%, -50%);
+}
+
+body[data-clock-align="bottom"] #desktop-clock {
+  top: auto;
+  bottom: calc(var(--dock-h) + 6vh);
+}
+
+body[data-clock-pos="right"] #desktop-clock {
+  right: 5vw;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.dc-time {
+  font-size: 64px;
+  font-weight: 300;
+  letter-spacing: -2px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-clock-widget="large"] .dc-time {
+  font-size: clamp(72px, 12vw, 168px);
+  letter-spacing: -6px;
+  font-weight: 100;
+}
+
+.dc-date {
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.6px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+body[data-clock-widget="large"] .dc-date {
+  font-size: clamp(15px, 1.6vw, 22px);
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.dc-greeting {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body[data-clock-widget="large"] .dc-greeting {
+  font-size: clamp(16px, 1.8vw, 26px);
+}
+
+/* Zen puts the clock in the middle of the screen, since it is the only thing
+ * left on it — unless it is already there. */
+body.zen:not([data-clock-align="middle"]) #desktop-clock {
+  top: 50%;
+  margin-top: -8vh;
+}
+
+/* ------------------------------------------------------------------- zen */
+
+/* Zen keeps every window exactly where it was: it only takes away the
+ * chrome, so stepping out of it restores the desktop untouched. */
+body.zen #desktop-icons {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Motion is a setting, not a default: a machine that asked for less of it
+ * gets a still first frame instead of a running clip. */
+@media (prefers-reduced-motion: reduce) {
+  .wp-video,
+  #wp-still,
+  #menubar,
+  #taskbar,
+  #desktop-clock {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The battery percentage, when the menu bar is asked to show it. */
+.mb-batt-pct {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+#btn-battery {
+  gap: 0;
+}
+
+/*
+ * Icons fill the left edge from the top down, which is exactly where a
+ * left-aligned clock sits. Give the grid the clock's height back so the two
+ * never overlap; centre and right have the column to themselves already.
+ */
+body[data-clock-align="top"][data-clock-widget="small"][data-clock-pos="left"] #desktop-icons {
+  padding-top: calc(6vh + 126px);
+}
+
+body[data-clock-align="top"][data-clock-widget="large"][data-clock-pos="left"] #desktop-icons {
+  padding-top: calc(6vh + clamp(72px, 12vw, 168px) + 84px);
+}
+
+/* Zen hides the icons and moves the clock to the middle, so neither offset
+ * applies any more. */
+body.zen #desktop-icons {
+  padding-top: 0;
+}
+/* Clear interaction states without assigning a color to every app. */
+.taskbar-btn:hover .app-squircle {
+  background: #383b40;
+}
+
+.taskbar-btn.open .app-squircle {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16);
+}
+
+.taskbar-btn:focus-visible {
+  outline: 2px solid var(--accent, #b9c8d8);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.winbox .wb-control *:hover,
+.wb-cc-btn:hover {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.winbox .wb-close:hover,
+.wb-cc-close:hover {
+  background-color: #a93636 !important;
+}
+
+@media (max-width: 600px) {
+  #menubar { padding: 0 6px; }
+  .mb-item, .mb-status { padding: 0 6px; }
+  .mb-left > [data-menu="file"],
+  .mb-left > [data-menu="view"],
+  .mb-left > [data-menu="go"],
+  .mb-left > [data-menu="window"],
+  .mb-left > [data-menu="help"],
+  #tray-date, #mb-wp-name { display: none; }
+  #taskbar { max-width: calc(100vw - 24px); }
+  .dock-items { overflow-x: auto; overflow-y: hidden; }
+  .taskbar-btn {
+    width: clamp(32px, 9vw, 44px);
+    height: clamp(32px, 9vw, 44px);
+    transform: none;
+  }
+  .dc-time { font-size: 52px; }
+}
+
+/* Extended hit targets around the neutral window lights. */
+.winbox .wb-control *, .wb-cc-btn { position: relative; }
+.winbox.focus .wb-control:not(:hover) *, .winbox.focus .wb-custom-controls:not(:hover) .wb-cc-btn { background-color: rgba(255, 255, 255, .22) !important; }
+.winbox .wb-control *::after, .wb-cc-btn::after { content: ""; position: absolute; inset: -5px; }
+.winbox .wb-control:not(:hover) *, .wb-custom-controls:not(:hover) .wb-cc-btn { background-image: none !important; }
+.winbox .wb-control *:focus-visible, .wb-cc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* A compact, scrollable companion to the dock on the desktop. */
+#news-bar {
+  position: fixed;
+  z-index: 4;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 226px;
+  max-height: calc(100vh - var(--menubar-h) - 110px);
+  color: #fff;
+  border-radius: 20px;
+  background: rgba(32, 30, 38, 0.72);
+  box-shadow: inset 0 0 0 0.5px rgba(255,255,255,.22), 0 0 0 0.5px rgba(0,0,0,.35), 0 10px 36px rgba(0,0,0,.3);
+  backdrop-filter: var(--mac-vibrant-filter);
+  -webkit-backdrop-filter: var(--mac-vibrant-filter);
+}
+#news-panel { max-height: inherit; display: flex; flex-direction: column; }
+#news-panel summary {
+  display: flex; align-items: center; gap: 9px; padding: 14px 15px;
+  cursor: pointer; list-style: none; font-size: 13px; font-weight: 650;
+}
+#news-panel summary::-webkit-details-marker { display: none; }
+#news-panel summary:focus-visible, .news-link:focus-visible { outline: 2px solid var(--mac-accent); outline-offset: -3px; }
+#news-panel summary .material-symbols-outlined { font-size: 19px; }
+#news-panel summary .news-chevron { margin-left: auto; transition: transform .15s; }
+#news-panel[open] summary .news-chevron { transform: rotate(180deg); }
+.news-items { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; min-height: 0; }
+.news-card { display: block; overflow: hidden; color: inherit; text-decoration: none; border-radius: 13px; background: rgba(255,255,255,.055); margin-bottom: 6px; }
+.news-card:last-child { margin-bottom: 0; }
+
+.news-image { display: block; width: 100%; height: 84px; object-fit: cover; }
+.news-card-body { display: flex; flex-direction: column; gap: 5px; padding: 11px; }
+.news-source { font-size: 10px; font-weight: 700; letter-spacing: .04em; opacity: .64; }
+.news-title { font-size: 13px; font-weight: 650; line-height: 1.25; }
+.news-description, .news-message, .news-changes { font-size: 11px; line-height: 1.4; opacity: .72; }
+.news-message { margin: 4px 8px 12px; }
+body.zen #news-bar { display: none; }
+@media (max-width: 700px) {
+  #news-bar { top: calc(var(--menubar-h) + 12px); right: 12px; transform: none; width: min(226px, calc(100vw - 24px)); max-height: calc(100vh - var(--menubar-h) - 105px); }
+  #news-bar:has(details:not([open])) { width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { #news-panel summary .news-chevron { transition: none; } }
+
+.news-changes { margin: 2px 0 0; padding-left: 16px; }
+.news-changes li + li { margin-top: 4px; }
+.news-link { align-self: flex-start; color: inherit; font-size: 11px; font-weight: 650; text-underline-offset: 3px; margin-top: 3px; }
+.news-link:hover { opacity: .75; }
