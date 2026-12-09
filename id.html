@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nebulo</title>
+<meta name="robots" content="noindex">
+<script>if (window.top !== window.self) { document.documentElement.style.display = 'none'; }</script>
+<script>window.__nebuloXmasDecor = true;</script>
+<script src="/assets/js/page-head.js?v=2"></script>
+<script src="/assets/js/identity-mask.js?v=20260927-express-3" defer></script>
+<script src="/assets/js/browser-profile-client.js?v=20261006-sj2-2" defer></script>
+<script src="/assets/js/panic.js" defer></script>
+<script src="/assets/js/cloaking.js?v=20261011-tabs" defer></script>
+<link rel="stylesheet" href="/assets/css/nebulo-ui.css?v=1">
+<link rel="stylesheet" href="/assets/css/home-ui.css?v=1">
+<link rel="stylesheet" href="/assets/css/desktop.css?v=10">
+</head>
+<body class="nb-desktop">
+<div class="wall" id="wall" aria-hidden="true"></div>
+
+<main class="surface" id="surface">
+  <div class="d-center">
+    <div class="d-ver" aria-label="Nebulo version 5.6">Nebulo V5.6</div>
+      <div class="d-time" id="homeTime">--:--</div>
+    <div class="d-date" id="homeDate"></div>
+  </div>
+  <nav class="d-icons" id="dIcons" aria-label="Apps"></nav>
+</main>
+
+<div class="win-layer" id="winLayer"></div>
+
+<section class="start" id="startMenu" hidden aria-label="All apps">
+  <div class="st-search">
+    <svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-search"/></svg>
+    <input id="stSearch" type="text" placeholder="Search apps" aria-label="Search apps" autocomplete="off">
+  </div>
+  <div class="st-grid" id="stGrid" role="list"></div>
+  <div class="st-foot">
+    <button type="button" class="tray-acct" id="accountBtn" aria-haspopup="dialog"><span class="dock-avatar" id="accountAvatar" aria-hidden="true"><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-user"/></svg></span><span class="lbl" id="accountLabel">Sign in</span></button>
+    <span class="sp"></span>
+    <button type="button" class="st-btn" id="quickKeysBtn" title="Keyboard shortcuts"><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-keyboard"/></svg>Shortcuts</button>
+    <button type="button" class="st-btn" id="blankTabBtn" title="Open Nebulo in an about:blank tab"><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-panel-top"/></svg>Blank tab</button>
+    <a class="st-btn" href="https://dsc.gg/nebulo" target="_blank" rel="noopener noreferrer"><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-users"/></svg>Discord</a>
+  </div>
+</section>
+
+<nav class="bar" id="bar" aria-label="Taskbar">
+  <button type="button" class="tb tb-start" id="startBtn" title="All apps" aria-label="All apps" aria-expanded="false"><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-layout-grid"/></svg></button>
+  <span class="bar-sep" aria-hidden="true"></span>
+  <div class="bar-apps" id="barApps"></div>
+  <span class="bar-sep" aria-hidden="true"></span>
+  <div class="tray">
+    <button type="button" class="tray-sign" id="traySign" title="Sign in"><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-user"/></svg><span id="traySignLbl">Sign in</span></button>
+    <span class="tray-pill" title="People online right now"><i class="tray-dot" aria-hidden="true"></i><svg class="nb-i" aria-hidden="true"><use href="/assets/img/icons.svg#i-users"/></svg><span id="onlineUsersCount">—</span></span>
+    <span class="tray-time" id="trayTime" aria-hidden="true">--:--<small></small></span>
+  </div>
+</nav>
+
+<dialog class="hc-dialog" id="accountDialog" aria-labelledby="acctTitle">
+    <div class="hc-panel">
+      <div class="hc-head"><div><h2 id="acctTitle">Account</h2><p id="acctSub">Sign in to sync your progress, or keep browsing as a guest.</p></div>
+        <button type="button" class="hc-close" id="acctClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="acct-body">
+        <div id="acctChecking" class="acct-note" hidden>Checking your session…</div>
+        <div id="acctChoices" class="acct-stack">
+          <button class="nb-btn primary" type="button" id="acctLoginBtn">Sign in</button>
+          <button class="nb-btn" type="button" id="acctCreateBtn">Create account</button>
+        </div>
+        <form id="acctLoginForm" novalidate hidden>
+          <div class="nb-field"><label class="nb-label" for="acctLoginId">Username or email</label><input class="nb-input" id="acctLoginId" name="identifier" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          <div class="nb-field"><label class="nb-label" for="acctLoginPw">Password</label><input class="nb-input" id="acctLoginPw" name="password" type="password" autocomplete="current-password" required></div>
+          <p class="nb-error" id="acctLoginErr" role="alert" hidden></p>
+          <div class="acct-actions"><button class="nb-btn ghost" type="button" data-acct-back>Back</button><button class="nb-btn primary" type="submit" id="acctLoginSubmit">Sign in</button></div>
+        </form>
+        <form id="acctRegForm" novalidate hidden>
+          <div class="nb-field"><label class="nb-label" for="acctRegUser">Username</label><input class="nb-input" id="acctRegUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          <div class="nb-field"><label class="nb-label" for="acctRegEmail">Email</label><input class="nb-input" id="acctRegEmail" name="email" type="email" autocomplete="email" required></div>
+          <div class="nb-field"><label class="nb-label" for="acctRegPw">Password</label><input class="nb-input" id="acctRegPw" name="password" type="password" autocomplete="new-password" required></div>
+          <div class="nb-field"><label class="nb-label" for="acctRegPw2">Confirm password</label><input class="nb-input" id="acctRegPw2" name="confirm" type="password" autocomplete="new-password" required></div>
+          <p class="nb-error" id="acctRegErr" role="alert" hidden></p>
+          <div class="acct-actions"><button class="nb-btn ghost" type="button" data-acct-back>Back</button><button class="nb-btn primary" type="submit" id="acctRegSubmit">Create account</button></div>
+        </form>
+        <div id="acctIn" hidden>
+          <div class="acct-who"><span class="dock-avatar big" id="acctInAvatar"></span><div><b id="acctInName"></b><span id="acctInEmail"></span></div></div>
+          <div class="acct-actions"><button class="nb-btn" type="button" id="acctSwitch">Switch account</button><button class="nb-btn primary" type="button" id="acctDone">Done</button></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="hc-dialog" id="keysDialog" aria-labelledby="keysTitle">
+    <div class="hc-panel">
+      <div class="hc-head"><div><h2 id="keysTitle">Keyboard shortcuts</h2><p>Press a key on the home page to jump straight to a page.</p></div>
+        <button type="button" class="hc-close" id="keysClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="acct-body">
+        <div id="qkRows"></div>
+        <button type="button" class="nb-btn" id="qkAdd">Add shortcut</button>
+        <p class="qk-note" id="qkNote" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
+
+
+<div class="boot" id="boot" aria-hidden="true"><div class="b-word">NEBULO</div><u class="b-rule"></u></div>
+
+<script src="/assets/js/music-engine.js?v=20261209-nh"></script>
+<script src="/assets/js/desktop-ad.js?v=1"></script>
+<script src="/assets/js/desktop.js?v=16"></script>
+<script src="/assets/js/desktop-ui.js?v=1"></script>
+<script src="/assets/js/desktop-acct.js?v=1"></script>
+<script src="/assets/js/cm-code.js?v=1" defer></script>
+<script src="/assets/js/cm-promo.js?v=1" defer></script>
+<script src="/assets/js/desktop-tour.js?v=2"></script>
+<script src="/assets/js/christmas.js?v=20261126-2" defer></script>
+<script src="/assets/js/update-gate.js?v=4" defer></script>
+</body>
+</html>
