@@ -1,0 +1,289 @@
+/* =========================================================================
+ * Desktop finish
+ *
+ * The layer that makes the shell look lit rather than drawn: an ambient
+ * bloom under the wallpaper scrim, depth and focus state on the windows, a
+ * pointer-tracked specular on the dock, and the small motion the rest of the
+ * chrome answers hover with.
+ *
+ * Loaded after windows.css, so everything here is an override of a surface
+ * that already works — nothing in this file is load-bearing for layout, and
+ * dropping the <link> leaves the desktop functional and flat.
+ * ====================================================================== */
+
+:root {
+  /* One curve for every piece of chrome that moves, so the shell feels like
+   * one machine rather than a pile of independently-tuned animations. */
+  --ease-out-soft: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.24, 1.02);
+}
+
+/* ------------------------------------------------------------ ambient bloom */
+
+/*
+ * Two subtle accent-tinted gradients behind the scrim. They sit ON the
+ * wallpaper, under the dim and the vignette, so a bright picture keeps its
+ * own colour and a dark one picks up a hint of the user's accent instead of
+ * going flat grey. Screen blend means it can only ever add light.
+ */
+#wp-bloom {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.06;
+  background:
+    radial-gradient(38% 44% at 22% 26%, color-mix(in srgb, var(--mac-accent) 20%, transparent), transparent 70%),
+    radial-gradient(34% 40% at 78% 72%, color-mix(in srgb, var(--mac-accent) 12%, transparent), transparent 72%);
+  /* No blur filter: the gradients are already soft, and blurring a layer
+   * this size is the one thing here that would cost a weak machine frames. */
+  /* Keep ambient lighting static and limited to the selected theme. */
+}
+
+/* A backgrounded tab, a covering window, or reduced motion: in every case the
+ * bloom is contributing nothing to a pixel anyone is looking at, so stop the
+ * animation (and with it the compositor work it drives) until it matters. */
+body.wp-hidden #wp-bloom,
+body.wp-covered #wp-bloom {
+  animation-play-state: paused;
+}
+
+@keyframes axm-bloom {
+  0%   { transform: translate3d(-3%, -2%, 0) scale(1); }
+  50%  { transform: translate3d(3%, 2%, 0) scale(1.08); }
+  100% { transform: translate3d(-1%, 3%, 0) scale(1.03); }
+}
+
+/* A live clip is already moving; a second moving thing under it is noise.
+ * It is also expensive: a screen-blended layer over a playing <video> makes
+ * the compositor re-blend 140% of the screen on every video frame, so the
+ * bloom leaves entirely rather than just dimming. */
+body.wp-live #wp-bloom {
+  display: none;
+}
+
+/* --------------------------------------------------------------- menu bar */
+
+/*
+ * The bar gets its own hairline instead of the flat inset shadow: brightest
+ * under the middle of the screen where the content is, falling off at the
+ * corners.
+ */
+#menubar {
+  box-shadow: none;
+}
+
+#menubar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(255, 255, 255, 0.1) 22%,
+    rgba(255, 255, 255, 0.1) 78%,
+    transparent
+  );
+}
+
+.mb-item,
+.mb-status {
+  transition: background 0.1s ease;
+}
+
+.mb-mark {
+  transition: filter 0.18s ease;
+}
+
+/* ----------------------------------------------------------- desktop icons */
+
+.desktop-icon-art {
+  transition: filter 0.18s ease;
+}
+
+.desktop-icon-art img {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+}
+
+/* ------------------------------------------------------------------- dock */
+
+/* A faint bright arc along the top edge of the tray: the one bit of light a
+ * frosted slab catches. Behind the tiles, and out of the way of the pointer. */
+#taskbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.08),
+    transparent 40%
+  );
+}
+
+/* ---------------------------------------------------------------- windows */
+
+/*
+ * Windows land instead of appearing: a short scale-and-lift on the curve the
+ * rest of the shell uses. WinBox positions with left/top and never touches
+ * transform, so borrowing it here cannot fight the drag or the resize.
+ */
+@keyframes axm-win-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.winbox {
+  animation: axm-win-in var(--motion-enter) var(--ease-out-soft) both;
+  transition:
+    width 0.3s cubic-bezier(0.3, 1, 0.3, 1),
+    height 0.3s cubic-bezier(0.3, 1, 0.3, 1),
+    left 0.3s cubic-bezier(0.3, 1, 0.3, 1),
+    top 0.3s cubic-bezier(0.3, 1, 0.3, 1),
+    box-shadow 0.25s ease;
+}
+
+/* WinBox's own `.no-animation { transition: none }` ties with `.winbox` above
+ * on specificity and loses on source order, so a drag started from inside a
+ * chromeless window (windows.js adds no-animation for it) eased every move
+ * over 0.3s and the window trailed the cursor like it was on a rubber band.
+ * WinBox's native header drag uses body.wb-lock, which already wins. */
+.winbox.no-animation {
+  transition: none !important;
+}
+
+/* The focused window is the one that is lit. Everything behind it flattens:
+ * a shallower shadow, a quieter title, grey lights. */
+.winbox.focus {
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.8),
+    0 22px 60px rgba(0, 0, 0, 0.34),
+    0 6px 18px rgba(0, 0, 0, 0.18) !important;
+}
+
+.winbox:not(.focus) {
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.6),
+    0 10px 30px rgba(0, 0, 0, 0.22) !important;
+}
+
+.winbox:not(.focus) .wb-header {
+  background: rgba(255, 255, 255, 0.025) !important;
+}
+
+.winbox:not(.focus) .wb-title {
+  color: rgba(255, 255, 255, 0.62) !important;
+}
+
+/* Unfocused controls recede while their glyphs remain readable. */
+.winbox:not(.focus) .wb-control:not(:hover) *,
+.winbox:not(.focus) .wb-custom-controls:not(:hover) .wb-cc-btn {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+}
+
+.winbox .wb-control *,
+.wb-cc-btn {
+  transition: filter 0.1s ease, background-color 0.16s ease;
+}
+
+/* --------------------------------------------------------------- flyouts */
+
+.flyout {
+  transition:
+    opacity 0.16s ease,
+    transform 0.22s var(--ease-out-soft),
+    visibility 0.22s;
+}
+
+/* Spotlight opens from its own centre. */
+#search-flyout {
+  transform: translate(-50%, -6px) scale(0.98);
+}
+
+#sf-input {
+  caret-color: var(--mac-accent);
+}
+
+.sf-item,
+.sf-tile {
+  transition: background 0.1s ease;
+}
+
+/* --------------------------------------------------------- desktop clock */
+
+/*
+ * The big clock is lit from above rather than painted flat white, and casts
+ * enough shadow to stay readable over a bright frame of a live wallpaper.
+ */
+body[data-clock-widget="large"] .dc-time {
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.98),
+    rgba(255, 255, 255, 0.72)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  /* text-shadow does not draw through a clipped background, so the depth
+   * has to come from a filter on the box instead. */
+  filter: drop-shadow(0 4px 26px rgba(0, 0, 0, 0.5));
+}
+
+/* ----------------------------------------------------------------- motion */
+
+/*
+ * A machine that asked for less motion keeps every surface above — the
+ * light, the depth, the focus states — and loses only what moves on its own.
+ */
+@media (prefers-reduced-motion: reduce) {
+  #wp-bloom,
+  .winbox {
+    animation: none;
+  }
+
+  .taskbar-btn.bounce,
+  .taskbar-btn.transient {
+    animation: none;
+  }
+
+  .winbox, .winbox *, #menubar, #menubar *, #taskbar, #taskbar *,
+  #desktop-icons *, .mb-menu, .mb-menu *, .flyout, .flyout * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Magnification belongs to the tile; press feedback belongs to its icon. */
+.taskbar-btn .app-squircle > .material-symbols-outlined {
+  transition: transform var(--motion-fast) var(--ease-out-soft);
+}
+.taskbar-btn:active .app-squircle > .material-symbols-outlined { transform: scale(0.94) !important; }
+.mb-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mb-menu-item:focus-visible { outline-offset: -2px; background: rgba(255, 255, 255, 0.12); }
+@media (prefers-reduced-motion: reduce) {
+  .taskbar-btn:active .app-squircle > .material-symbols-outlined { transform: none !important; }
+}
+
+/* Optional classic colors for both standard and chromeless window controls. */
+body.win-controls-colored .winbox .wb-control .wb-close,
+body.win-controls-colored .winbox .wb-custom-controls .wb-cc-close { background-color: #ff5f57 !important; }
+body.win-controls-colored .winbox .wb-control .wb-min,
+body.win-controls-colored .winbox .wb-custom-controls .wb-cc-min { background-color: #febc2e !important; }
+body.win-controls-colored .winbox .wb-control .wb-max,
+body.win-controls-colored .winbox .wb-custom-controls .wb-cc-max { background-color: #28c840 !important; }
+body.win-controls-colored .winbox:not(.focus) .wb-control:not(:hover) *,
+body.win-controls-colored .winbox:not(.focus) .wb-custom-controls:not(:hover) .wb-cc-btn { filter: saturate(.55) brightness(.75); }
